@@ -50,6 +50,11 @@ import { useViewerPreferences } from "./viewer-preferences";
 import { NATIVE_MEDIA_REQUEST_BYTES, MEDIA_REQUEST_BYTES } from "./media";
 import { TransferState } from "./transfer-state";
 
+// How long the layout is given to settle after the pages are laid out again, and how long a zoom
+// waits for its pages before the reader may move on.
+const SETTLE_MS = 400;
+const SETTLE_GRACE_MS = 3000;
+
 type EncodedImage = Extract<DocPageOutput, { kind: "pdf" }>["image"];
 
 export interface PageViewerProps {
@@ -514,17 +519,39 @@ function ContinuousPages({
   latestNavigation.current = navigation;
 
   const scrollToPage = useCallback((index: number) => {
-    list.current?.scrollTo({ y: Math.max(0, gap + offsetsBefore(clampIndex(index, count), count, heightOf)), animated: false });
+    const y = Math.max(0, gap + offsetsBefore(clampIndex(index, count), count, heightOf));
+    // The correction below moves the scroll by a difference, so it needs the offset the list is at
+    // now. A scroll this component asks for has not come back as an event yet.
+    scrollY.current = y;
+    list.current?.scrollTo({ y, animated: false });
   }, [gap, count, heightOf]);
+
+  // A zoom lays the pages out again, and a scroll that lands on a page half laid out would move the
+  // reader off the page being read. While the layout settles the page is kept and the scroll is put
+  // back on it.
+  const settling = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markSettling = useCallback((ms: number) => {
+    settling.current = true;
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => { settling.current = false; }, ms);
+  }, []);
 
   // A page above the one in view that is taller or shorter than its placeholder would push the page
   // being read; the scroll moves by the same amount, so loading stays invisible.
   useEffect(() => () => { if (shiftTimer.current !== null) clearTimeout(shiftTimer.current); }, []);
+  useEffect(() => () => { if (settleTimer.current !== null) clearTimeout(settleTimer.current); }, []);
   const measure = useCallback((index: number, height: number) => {
     const next = Math.round(height);
     if (next <= 0) return;
     const assumed = heights.current.get(index) ?? Math.round(pageWidth * ESTIMATED_PAGE_HEIGHT_RATIO);
     heights.current.set(index, next);
+    if (settling.current) {
+      // The pages are laid out again: the scroll goes back to the page being read.
+      markSettling(SETTLE_MS);
+      scrollToPage(visible.current);
+      return;
+    }
     if (next === assumed || index >= visible.current) return;
     pendingShift.current += next - assumed;
     if (shiftTimer.current !== null) return;
@@ -533,9 +560,11 @@ function ContinuousPages({
       const delta = pendingShift.current;
       pendingShift.current = 0;
       if (delta === 0) return;
-      list.current?.scrollTo({ y: Math.max(0, scrollY.current + delta), animated: false });
+      const y = Math.max(0, scrollY.current + delta);
+      scrollY.current = y;
+      list.current?.scrollTo({ y, animated: false });
     }, 0);
-  }, [pageWidth]);
+  }, [pageWidth, markSettling, scrollToPage]);
 
   // Zooming changes every page's height, so the measurements from the old width go and the page in
   // view is scrolled back to after the pages lay themselves out again.
@@ -545,10 +574,20 @@ function ContinuousPages({
     const first = measuredWidth.current === 0;
     measuredWidth.current = pageWidth;
     heights.current.clear();
+    // A correction queued against the old heights no longer holds: the difference it measured is
+    // gone with them, and applying it would move the scroll off the page being read.
+    pendingShift.current = 0;
+    if (shiftTimer.current !== null) {
+      clearTimeout(shiftTimer.current);
+      shiftTimer.current = null;
+    }
+    // The pages are laid out again at the new width. Until they are, the reader stays on the page
+    // it was reading, so a zoom never sends it back a page.
+    markSettling(SETTLE_GRACE_MS);
     if (first) return;
     const timer = setTimeout(() => scrollToPage(visible.current), 0);
     return () => clearTimeout(timer);
-  }, [pageWidth, count, scrollToPage]);
+  }, [pageWidth, count, scrollToPage, markSettling]);
 
   useEffect(() => {
     if (!jump || pageWidth <= 0 || count === 0) return;
@@ -568,6 +607,9 @@ function ContinuousPages({
     const y = event.nativeEvent.contentOffset.y;
     scrollY.current = y;
     if (frameHeight <= 1) return;
+    // While the pages are laid out again, the page being read is kept: a scroll over pages that
+    // are half laid out is not the reader moving.
+    if (settling.current) return;
     const index = pageAtOffset(y, frameHeight, count, heightOf);
     if (index === visible.current) return;
     visible.current = index;

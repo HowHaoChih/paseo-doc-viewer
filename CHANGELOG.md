@@ -8,6 +8,10 @@
 - In-viewer settings: the reader's toolbar has a settings button that opens the viewer's settings over the document. PDF layout (column or one page), whether reading positions are remembered, turn cards, file icon colors and where documents open are there, saved to the same host settings as Settings, Document viewer. A layout change applies to the document being read at once.
 - PDFs open as one continuously scrolling column by default, the way a paper is read. Every page keeps its place in the column, and only the pages around the one in view ask the daemon for their image, so a long document opens on page 1 without fetching or laying out the rest. Pages loading above the page being read do not move it: the scroll follows them, so reading stays where it was. The toolbar's column button switches back to one page at a time, which keeps pinch zoom and fills the panel with a single page; the choice is remembered with the reading position, and the default for a file never read here comes from the PDF layout setting. The page field, Previous and Next, the page map and search jump to their page, and a search match scrolls into view inside its page. A zoomed column pans sideways.
 
+### Fixed
+
+- A zoom in the column no longer sends the reader back a page. The pages are laid out again at the new width, and the correction queued against the old heights no longer applies: it was measured against heights that were gone, and it moved the scroll off the page being read. While the pages are laid out again the page is kept and the scroll is put back on it.
+
 ## 0.8.0 (2026-11-10)
 
 - Keep unfinished review notes available when a rewrite removes their original page or slide, including after closing and reopening the reader.

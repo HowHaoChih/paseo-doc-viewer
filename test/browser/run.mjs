@@ -163,7 +163,9 @@ try {
   await expect(page.getByRole("button", { name: "Show page text", exact: true })).toBeVisible();
   await expect(pageField(page)).toHaveValue("1");
   await expect(page.getByLabel("Current match on page", { exact: true })).toHaveCount(1);
-  await expect(page.getByLabel("Match on page", { exact: true })).toHaveCount(0);
+  // A PDF reads as one column, so the pages around the match are on screen with their own matches
+  // marked: the other two matches are on the pages next to it, not on the page being read.
+  await expect(page.getByLabel("Match on page", { exact: true })).toHaveCount(2);
   await page.screenshot({ path: `${directory}/pdf-find.png`, fullPage: true });
   await page.getByRole("button", { name: "Close find", exact: true }).click();
   await page.getByRole("button", { name: "Find in document", exact: true }).focus();
@@ -756,10 +758,28 @@ try {
   await expect(phone.getByLabel(/^Tip \d of 4$/)).toHaveCount(0);
   await phone.goto(`http://127.0.0.1:${port}/?compact`);
   await phone.getByRole("button", { name: "report.pdf", exact: true }).click();
-  // Download sits in the tools row: no row of its own above the toolbar.
+  // A phone spends one row on the reader: the page field, the layout, the settings and More. The
+  // screen's own tools wait behind More, so reading keeps the screen.
+  await expect(phone.getByRole("button", { name: "Find in document", exact: true })).toHaveCount(0);
+  await expect(phone.getByRole("button", { name: "Download original", exact: true })).toHaveCount(0);
+  const readerRow = await phone.getByRole("button", { name: "More actions", exact: true }).boundingBox();
+  const fieldBox = await pageField(phone).boundingBox();
+  await phone.screenshot({ path: `${directory}/phone-reader-row.png` });
+  // The reader's row holds the page field and More together: the layout settles before they agree.
+  await expect.poll(async () => {
+    const more = await phone.getByRole("button", { name: "More actions", exact: true }).boundingBox();
+    const field = await pageField(phone).boundingBox();
+    return Math.abs(more.y - field.y);
+  }).toBeLessThan(2);
+  await phone.getByRole("button", { name: "More actions", exact: true }).click();
+  // More opens the screen's tools: Find, the review status, Pages, Add note, Mark reviewed and the
+  // download, wrapped as they fit the phone.
+  await expect(phone.getByRole("button", { name: "Find in document", exact: true })).toBeVisible();
+  await expect(phone.getByRole("button", { name: "Download original", exact: true })).toBeVisible();
   const findBox = await phone.getByRole("button", { name: "Find in document", exact: true }).boundingBox();
   const downloadBox = await phone.getByRole("button", { name: "Download original", exact: true }).boundingBox();
-  expect(Math.abs(downloadBox.y - findBox.y)).toBeLessThan(2);
+  expect(findBox.x + findBox.width).toBeLessThanOrEqual(390);
+  expect(downloadBox.x + downloadBox.width).toBeLessThanOrEqual(390);
   // Phones show `< [n] / N >`, and Reset is left to Fit and the map.
   await expect(phone.getByRole("button", { name: /^Page \d+$/ })).toHaveCount(0);
   await expect(phone.getByRole("button", { name: "Reset reading position", exact: true })).toHaveCount(0);
@@ -767,16 +787,29 @@ try {
   await phone.getByLabel("Page thumbnails", { exact: true }).evaluate((element) => { element.parentElement.parentElement.scrollTop = 0; });
   await phone.getByRole("button", { name: "Open page 1", exact: true }).click();
   await expect(pageField(phone)).toHaveValue("1");
+  // The page map replaced the reader, so the tools are behind More again.
+  await phone.getByRole("button", { name: "More actions", exact: true }).click();
   await phone.getByRole("button", { name: "Add note to page 1", exact: true }).click();
   await phone.getByRole("textbox", { name: "Note text", exact: true }).fill("Fits on a phone");
   await phone.getByRole("button", { name: "Add note", exact: true }).click();
+  // The tools close with the note, so More opens them again.
+  await phone.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(phone.getByRole("button", { name: "Review notes (1)", exact: true })).toBeVisible();
-  for (const name of ["Find in document", "Page map", "Add note to page 1", "Review notes (1)", "Mark reviewed", "Download original", "Previous page", "Next page", "Show page text", "Zoom out", "Zoom in"]) {
+  for (const name of ["Find in document", "Page map", "Add note to page 1", "Review notes (1)", "Mark reviewed", "Download original", "Show page text", "Zoom out", "Zoom in"]) {
     const box = await phone.getByRole("button", { name, exact: true }).boundingBox();
     expect(box, name).not.toBeNull();
     expect(box.x, name).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, name).toBeLessThanOrEqual(390);
     // 40 pt controls plus a 4 pt hit slop make 44 pt touch targets on phones.
+    expect(box.height, name).toBeGreaterThanOrEqual(40);
+  }
+  // The reader's own row keeps the page navigation and More, with the zoom and the page text behind
+  // More so a phone spends one row on the reader.
+  for (const name of ["Previous page", "Next page"]) {
+    const box = await phone.getByRole("button", { name, exact: true }).boundingBox();
+    expect(box, name).not.toBeNull();
+    expect(box.x, name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(390);
     expect(box.height, name).toBeGreaterThanOrEqual(40);
   }
   const field = await pageField(phone).boundingBox();
@@ -792,6 +825,9 @@ try {
   await expect(phone.getByRole("button", { name: "Download original", exact: true })).toContainText("Download original");
   await phone.goto(`http://127.0.0.1:${port}/?compact`);
   await phone.getByRole("button", { name: "statement.pdf", exact: true }).click();
+  // The zoom and the page text wait behind More on a phone, with the screen's tools.
+  await expect(phone.getByText("Fit", { exact: true })).toHaveCount(0);
+  await phone.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(phone.getByText("Fit", { exact: true })).toBeVisible();
   const beforePhoneZoom = await rpcCallCount();
   await phone.getByRole("button", { name: "Zoom in", exact: true }).click();
@@ -802,6 +838,7 @@ try {
   await phone.goto(`http://127.0.0.1:${port}/`);
   await expect(phone.getByText("1.5x", { exact: true })).toBeVisible();
   await phone.goto(`http://127.0.0.1:${port}/?compact`);
+  await phone.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(phone.getByText("2x", { exact: true })).toBeVisible();
   // JSON Lines eval results: named columns, full long value with copy, record JSON, invalid lines as issues, find.
   await page.setViewportSize({ width: 1100, height: 1000 });
@@ -936,14 +973,12 @@ try {
   expect(await page.evaluate(() => document.querySelector("main").scrollWidth)).toBe(390);
   await cardFrame.screenshot({ path: `${shots}/harness-phone-card-opened.png` });
   await page.getByRole("button", { name: pdfRow }).click();
-  await expect(page.getByText("Document 1 of 4", { exact: true })).toBeVisible();
-  // The stepper shows while the document loads too; More comes with the loaded toolbar.
+  // The stepper and the screen's tools wait behind More on a phone, so the reader's row is the only
+  // row the screen spends on them.
   await expect(page.getByRole("button", { name: "More actions", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Page map", exact: true })).toHaveCount(0);
-  const stepperBox = await page.getByRole("button", { name: "Next document", exact: true }).boundingBox();
-  const toolbarBox = await page.getByRole("button", { name: "More actions", exact: true }).boundingBox();
-  expect(Math.abs(stepperBox.y - toolbarBox.y)).toBeLessThan(4);
   await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await expect(page.getByText("Document 1 of 4", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Page map", exact: true })).toBeVisible();
   await page.screenshot({ path: `${shots}/harness-phone-viewer-more.png` });
   for (const name of ["Previous document", "Next document", "Find in document", "More actions", "Page map", "Mark reviewed", "Download original"]) {
@@ -954,6 +989,8 @@ try {
   expect(await page.evaluate(() => document.querySelector("main").scrollWidth)).toBe(390);
   await page.getByRole("button", { name: "Next document", exact: true }).click();
   await expect(page.getByText("Document 2 of 4", { exact: true })).toBeVisible();
+  // The next document's own tools wait behind More again.
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(page.getByRole("button", { name: "Find in document", exact: true })).toBeVisible();
   await page.screenshot({ path: `${shots}/harness-phone-viewer-stepper.png` });
   const collapseShots = process.env.TURN_CARD_COLLAPSE_SHOTS ?? directory;
@@ -1318,16 +1355,20 @@ try {
   expect(await page.evaluate(() => document.querySelector("main").scrollWidth)).toBe(230);
   await page.screenshot({ path: `${shots}/harness-sidebar-reader.png` });
   await page.getByRole("button", { name: "Back to documents", exact: true }).click();
-  // At the explorer's default 320 pt the stepper, Find and More share one row.
+  // At the explorer's default 320 pt the reader keeps one row: the page field and More. The stepper
+  // and Find wait behind More with the rest of the screen's tools.
   await page.goto(`http://127.0.0.1:${port}/?width=320`);
   await showDocuments(page);
   await fileRow("report.pdf").click();
-  const moreBox = await page.getByRole("button", { name: "More actions", exact: true }).boundingBox();
+  await expect(page.getByRole("button", { name: "More actions", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Previous document", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Find in document", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Page map", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
   for (const name of ["Previous document", "Next document", "Find in document"]) {
     const box = await page.getByRole("button", { name, exact: true }).boundingBox();
-    expect(Math.abs(box.y - moreBox.y), name).toBeLessThan(2);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(320);
   }
-  await expect(page.getByRole("button", { name: "Page map", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.querySelector("main").scrollWidth)).toBe(320);
   await page.screenshot({ path: `${shots}/harness-explorer-reader.png` });
   // A split pane is wider than the narrow toolbar's 480 pt, so its tools wrap inside the pane.
