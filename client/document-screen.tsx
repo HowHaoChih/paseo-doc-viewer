@@ -123,12 +123,16 @@ function ViewerContent({
   searchMatches,
   pageMap,
   onActivePage,
+  toolbarMore,
+  toolbarPanel,
 }: {
   navigation?: SearchNavigation | null;
   searchMatches?: SearchMatch[];
   pageMap?: { compact: boolean; onClose(): void } | null;
   compact: boolean;
   onActivePage?: (index: number) => void;
+  toolbarMore?: ReactNode;
+  toolbarPanel?: ReactNode;
   document: DocOpenOutput;
   workspaceId: string;
   path: string;
@@ -141,15 +145,16 @@ function ViewerContent({
   if (remembers && !position.ready) return <LoadingState theme={theme} styles={styles} />;
   const common = { workspaceId, path, revision: document.revision, theme, styles, navigation };
   const remembered = { initialPosition: position.initial, onPositionChange: position.save };
+  const toolbar = { toolbarMore, toolbarPanel };
   const key = `${workspaceId}\0${path}`;
   switch (document.kind) {
     case "pdf":
-      return <PageViewer key={key} {...common} {...remembered} kind="pdf" count={document.pageCount} password={password} searchMatches={searchMatches} pageMap={pageMap} onActivePage={onActivePage} />;
+      return <PageViewer key={key} {...common} {...remembered} {...toolbar} kind="pdf" count={document.pageCount} password={password} searchMatches={searchMatches} pageMap={pageMap} onActivePage={onActivePage} />;
     case "pptx":
-      return <PageViewer key={key} {...common} {...remembered} kind="pptx" count={document.slideCount} onActivePage={onActivePage} />;
+      return <PageViewer key={key} {...common} {...remembered} {...toolbar} kind="pptx" count={document.slideCount} onActivePage={onActivePage} />;
     case "image-raster":
     case "image-decoded":
-      return <PageViewer key={key} {...common} {...remembered} kind="image" count={1} animation={document.animation} />;
+      return <PageViewer key={key} {...common} {...remembered} {...toolbar} kind="image" count={1} animation={document.animation} />;
     case "docx":
       return <BlocksViewer key={key} {...common} />;
     case "xlsx":
@@ -195,42 +200,53 @@ function DocumentBody({ reviewScope: scope, stepper, ...props }: Parameters<type
   // The page map remains PDF-only; review notes also support slides.
   const paged = props.document.kind === "pdf" && props.document.pageCount > 0;
   const pageMap = useMemo(() => (mapOpen ? { compact: props.compact, onClose: () => setMapOpen(false) } : null), [mapOpen, props.compact]);
+  // A narrow reader whose tools the reader itself can show in its one toolbar row: PDF, slides and
+  // images. The screen's own row then folds into the reader's More panel, which saves a row of height.
+  const pageViewer = ["pdf", "pptx", "image-raster", "image-decoded"].includes(props.document.kind);
+  const mergedTools = props.compact && pageViewer;
   // Narrow readers keep one row: the stepper, Find and status, with the other tools behind More.
   // A phone without a stepper fits them all, so it keeps them on the row.
   const overflow = props.compact && (stepper !== null || !props.styles.touch);
   const labels = !props.compact || moreOpen;
+  const findButton = searchable ? <ToolbarButton theme={props.theme} styles={props.styles} icon="Search" label={props.compact ? undefined : "Find in document"} accessibilityLabel="Find in document"
+    variant="toggle" selected={finding} onPress={() => { setFinding(!finding); setMoreOpen(false); if (finding) { setNavigation(null); setSearchMatches([]); } }} /> : null;
+  const moreButton = <ToolbarButton theme={props.theme} styles={props.styles} icon="Ellipsis" accessibilityLabel="More actions" variant="toggle" selected={moreOpen}
+    onPress={() => setMoreOpen(!moreOpen)} />;
   const tools = <>
     {paged ? <ToolbarButton theme={props.theme} styles={props.styles} icon="LayoutGrid" label={labels ? "Pages" : undefined} accessibilityLabel="Page map"
-      variant="toggle" selected={mapOpen} onPress={() => setMapOpen(!mapOpen)} /> : null}
+      variant="toggle" selected={mapOpen} onPress={() => { setMapOpen(!mapOpen); setMoreOpen(false); }} /> : null}
     {noteCount > 0 ? <ToolbarButton theme={props.theme} styles={props.styles} icon="MessageSquarePlus" label={labels ? "Add note" : undefined}
-      accessibilityLabel={`Add note to ${unit} ${activePage + 1}`} variant="toggle" selected={notePage !== null} onPress={() => setNotePage(notePage === null ? activePage : null)} /> : null}
+      accessibilityLabel={`Add note to ${unit} ${activePage + 1}`} variant="toggle" selected={notePage !== null} onPress={() => { setNotePage(notePage === null ? activePage : null); setMoreOpen(false); }} /> : null}
     {draft.notes.length > 0 ? <ToolbarButton theme={props.theme} styles={props.styles} icon="ClipboardList"
       label={labels ? `Review (${draft.notes.length})` : String(draft.notes.length)}
-      accessibilityLabel={`Review notes (${draft.notes.length})`} onPress={() => openHostScreen(reviewScreen(props.workspaceId))} /> : null}
+      accessibilityLabel={`Review notes (${draft.notes.length})`} onPress={() => { openHostScreen(reviewScreen(props.workspaceId)); setMoreOpen(false); }} /> : null}
     {marks.ready ? <MarkReviewed marks={marks} status={review} revision={props.document.revision} labeled={labels} theme={props.theme} styles={props.styles} /> : null}
     <DownloadOriginal workspaceId={props.workspaceId} path={props.path} theme={props.theme} styles={props.styles} labeled={labels} />
   </>;
+  const status = marks.ready && review !== "never" ? <StatusPill theme={props.theme} styles={props.styles} status={review} label={props.compact ? "none" : "full"} /> : null;
   return <FindScope enabled={searchable} onFind={() => { if (searchable) setFinding(true); }}>
     <View style={props.styles.screen}>
-    <View style={[props.styles.toolbar, { flexWrap: "wrap", rowGap: 4 }]}>
-      {props.compact && !overflow ? null : stepper}
-      {searchable ? <ToolbarButton theme={props.theme} styles={props.styles} icon="Search" label={props.compact ? undefined : "Find in document"} accessibilityLabel="Find in document"
-        variant="toggle" selected={finding} onPress={() => { setFinding(!finding); if (finding) { setNavigation(null); setSearchMatches([]); } }} /> : null}
-      {/* Status sits left of the spacer, so it appearing never moves the buttons. */}
-      {marks.ready && review !== "never" ? <StatusPill theme={props.theme} styles={props.styles} status={review} label={props.compact ? "none" : "full"} /> : null}
-      <View style={props.styles.toolbarSpacer} />
-      {overflow ? <ToolbarButton theme={props.theme} styles={props.styles} icon="Ellipsis" accessibilityLabel="More actions" variant="toggle" selected={moreOpen}
-        onPress={() => setMoreOpen(!moreOpen)} /> : <View style={[props.styles.toolbarGroup, { marginLeft: "auto", flexShrink: 1, minWidth: 0, flexWrap: "wrap", justifyContent: "flex-end", rowGap: 4 }]}>{tools}</View>}
-    </View>
-    {overflow && moreOpen ? <View style={[props.styles.toolbar, { flexWrap: "wrap", rowGap: 4 }]} accessibilityLabel="More actions">{tools}</View> : null}
-    {props.compact && !overflow && stepper ? <View style={props.styles.toolbar}>{stepper}</View> : null}
+    {mergedTools ? null : (
+      <View style={[props.styles.toolbar, { flexWrap: "wrap", rowGap: 4 }]}>
+        {props.compact && !overflow ? null : stepper}
+        {findButton}
+        {/* Status sits left of the spacer, so it appearing never moves the buttons. */}
+        {status}
+        <View style={props.styles.toolbarSpacer} />
+        {overflow ? moreButton : <View style={[props.styles.toolbarGroup, { marginLeft: "auto", flexShrink: 1, minWidth: 0, flexWrap: "wrap", justifyContent: "flex-end", rowGap: 4 }]}>{tools}</View>}
+      </View>
+    )}
+    {!mergedTools && overflow && moreOpen ? <View style={[props.styles.toolbar, { flexWrap: "wrap", rowGap: 4 }]} accessibilityLabel="More actions">{tools}</View> : null}
+    {!mergedTools && props.compact && !overflow && stepper ? <View style={props.styles.toolbar}>{stepper}</View> : null}
     {notePage !== null ? <NoteComposer key={notePage} scope={scope} workspaceId={props.workspaceId} path={props.path} revision={props.document.revision}
       page={notePage} unit={unit} password={props.password} draft={draft} theme={props.theme} styles={props.styles} onClose={() => setNotePage(null)} /> : null}
     {finding ? <FindPanel key={props.document.revision} workspaceId={props.workspaceId} path={props.path} password={props.password}
       revision={props.document.revision} pageLabel={props.document.kind === "pptx" ? "Slide" : "Page"} theme={props.theme} styles={props.styles} onNavigate={setNavigation}
       onMatches={setSearchMatches}
       onClose={() => { setFinding(false); setNavigation(null); setSearchMatches([]); }} /> : null}
-    <ViewerContent {...props} navigation={navigation} searchMatches={searchMatches} pageMap={pageMap} onActivePage={noteCount > 0 ? setActivePage : undefined} />
+    <ViewerContent {...props} navigation={navigation} searchMatches={searchMatches} pageMap={pageMap} onActivePage={noteCount > 0 ? setActivePage : undefined}
+      toolbarMore={mergedTools ? moreButton : undefined}
+      toolbarPanel={mergedTools && moreOpen ? <>{stepper}{findButton}{status}{tools}</> : null} />
   </View></FindScope>;
 }
 

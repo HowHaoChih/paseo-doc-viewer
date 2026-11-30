@@ -1,9 +1,10 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
-import { viewerSettings } from "../shared/settings";
+import { PDF_LAYOUT_OPTIONS, viewerSettings, type PdfLayout } from "../shared/settings";
 import { kindColorsSetting } from "./use-kind-colors";
 import { OPEN_OPTIONS, openPreference, type OpenPreference } from "./open-target";
+import { rememberViewerSettings } from "./viewer-preferences";
 
 export function ViewerSettings({ theme }: PluginSurfaceProps) {
   const settings = useSettings(viewerSettings);
@@ -20,13 +21,43 @@ export function ViewerSettings({ theme }: PluginSurfaceProps) {
   }
   const values = settings.values;
   const saveKindColors = async (kindColors: boolean) => {
-    if (await settings.save({ ...values, kindColors }, settings.revision)) kindColorsSetting.set(kindColors);
+    if (await settings.save({ ...values, kindColors }, settings.revision)) {
+      kindColorsSetting.set(kindColors);
+      rememberViewerSettings({ kindColors });
+    }
   };
   const saveOpenDocuments = async (openDocuments: OpenPreference) => {
-    if (await settings.save({ ...values, openDocuments }, settings.revision)) openPreference.set(openDocuments);
+    if (await settings.save({ ...values, openDocuments }, settings.revision)) {
+      openPreference.set(openDocuments);
+      rememberViewerSettings({ openDocuments });
+    }
+  };
+  // The reader reads its own layout and position setting from this cache, so a save here shows there.
+  const savePreference = async (patch: { pdfLayout?: PdfLayout; rememberPosition?: boolean }) => {
+    if (!(await settings.save({ ...values, ...patch }, settings.revision))) return;
+    rememberViewerSettings(patch);
   };
   return (
     <View style={{ gap: 24 }}>
+      <SettingsSection title="Reading">
+        <SettingsCard>
+          <SettingsSelect
+            label="PDF layout"
+            hint="How a PDF without a layout saved for it opens. Column scrolls like paper; One page fits a page to the panel, with pinch zoom. The reader's own settings button changes this too, and each file keeps the layout it was last read in."
+            value={values.pdfLayout}
+            options={PDF_LAYOUT_OPTIONS}
+            disabled={settings.saving}
+            onValueChange={(pdfLayout: PdfLayout) => void savePreference({ pdfLayout })}
+          />
+          <SettingsSwitch
+            label="Remember reading position"
+            hint="Off opens every document at its first page and saves no page, zoom or sheet window. Pins and review marks are kept."
+            value={values.rememberPosition}
+            disabled={settings.saving}
+            onValueChange={(rememberPosition: boolean) => void savePreference({ rememberPosition })}
+          />
+        </SettingsCard>
+      </SettingsSection>
       <SettingsSection title="Agent turns">
         <SettingsCard>
           <SettingsSwitch

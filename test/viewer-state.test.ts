@@ -31,6 +31,15 @@ describe("zoom per layout class", () => {
     await store.write("doc", { ...legacy, zoom: 1, zooms: { compact: 1 } });
     expect((await store.read("doc"))!.position).toMatchObject({ zooms: { wide: 2, compact: 1 } });
   });
+
+  it("keeps the continuous layout with the page, and reads an older position without it", async () => {
+    const store = new ViewerStateStore(workspace());
+    await store.write("doc", { type: "page", index: 2, zoom: 1, text: false, scroll: false });
+    expect((await store.read("doc"))!.position).toMatchObject({ index: 2, scroll: false });
+    // A position saved before the column existed leaves the viewer to its default for a PDF.
+    await store.write("doc", { type: "page", index: 2, zoom: 1, text: false });
+    expect((await store.read("doc"))!.position).not.toHaveProperty("scroll");
+  });
 });
 
 describe("durable viewer positions", () => {

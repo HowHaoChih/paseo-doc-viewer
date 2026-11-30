@@ -15,10 +15,13 @@ import { REVIEW_SCREEN_ID, reviewScreen } from "./client/review-note";
 import { ReviewScreen } from "./client/review-screen";
 import { ViewerSettings } from "./client/settings-screen";
 import { createTurnDocsCard, legacyTurnDocsCard } from "./client/turn-docs-card";
+import { primeViewerPreferences } from "./client/viewer-preferences";
 import { TURN_DOCS_KIND, turnDocsSchema, turnDocsV1Schema } from "./shared/turn-docs";
 
 export default function contribute(client: PluginClientContext) {
   setHostClient(client);
+  // The reader lays out its first page before it could read settings, so they are read here once.
+  primeViewerPreferences(() => client.rpc(viewerSettingsRpc.read, {}));
   const reader = createPanelReader();
   const { openDocument, showDocuments } = createDocumentRouting({
     openScreen: (input) => client.openScreen(input),

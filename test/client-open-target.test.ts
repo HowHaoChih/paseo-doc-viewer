@@ -54,8 +54,8 @@ async function freshPreference() {
 
 describe("Open documents setting", () => {
   it("reads a settings file from before the setting as unset, keeping its other values", async () => {
-    expect(viewerSettings.schema.parse({ turnCards: false, kindColors: true })).toEqual({ turnCards: false, kindColors: true });
-    expect(viewerSettings.schema.parse({})).toEqual({ turnCards: true, kindColors: true });
+    expect(viewerSettings.schema.parse({ turnCards: false, kindColors: true })).toEqual({ turnCards: false, kindColors: true, pdfLayout: "column", rememberPosition: true });
+    expect(viewerSettings.schema.parse({})).toEqual({ turnCards: true, kindColors: true, pdfLayout: "column", rememberPosition: true });
     const preference = await freshPreference();
     expect(await preference.read(async () => ready())).toBe("unset");
   });
@@ -89,8 +89,8 @@ describe("Open documents setting", () => {
       revision === "2" ? { status: "saved", revision: "3", values: {} } : { status: "conflict", error: "stale" });
     expect(await preference.save(async () => answers.shift()!, write, "side")).toBe(true);
     expect(write.mock.calls.map(([input]) => input)).toEqual([
-      { revision: "1", values: { turnCards: false, kindColors: true, openDocuments: "side" } },
-      { revision: "2", values: { turnCards: false, kindColors: true, openDocuments: "side" } },
+      { revision: "1", values: { turnCards: false, kindColors: true, openDocuments: "side", pdfLayout: "column", rememberPosition: true } },
+      { revision: "2", values: { turnCards: false, kindColors: true, openDocuments: "side", pdfLayout: "column", rememberPosition: true } },
     ]);
     expect(preference.current()).toBe("side");
   });

@@ -6,8 +6,10 @@ const zoom = z.number().min(1).max(3);
 // Zoom is kept per layout class: 1.5x on a wide window would crop the page on a phone.
 // Page, text mode and sheet window stay shared by every client.
 const zooms = z.object({ compact: zoom.optional(), wide: zoom.optional() });
+// `scroll` is the continuous layout for PDFs; positions saved before it existed read as undefined,
+// which the viewer takes as continuous, the default for a PDF that has never been read here.
 export const viewerPosition = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("page"), index, zoom, text: z.boolean(), zooms: zooms.optional() }),
+  z.object({ type: z.literal("page"), index, zoom, text: z.boolean(), zooms: zooms.optional(), scroll: z.boolean().optional() }),
   z.object({ type: z.literal("grid"), sheet: index, rowOffset: index, columnOffset: index }),
 ]);
 export type ViewerPosition = z.infer<typeof viewerPosition>;

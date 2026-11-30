@@ -5,12 +5,15 @@ import {
   clampOffset,
   clampZoom,
   columnName,
+  ESTIMATED_PAGE_HEIGHT_RATIO,
   fitSize,
   focalOffset,
   gridReducer,
   jumpGrid,
   INITIAL_GRID,
   nextZoomStep,
+  offsetsBefore,
+  pageAtOffset,
   pageRequests,
   pinchScale,
   previousZoomStep,
@@ -93,6 +96,45 @@ describe("client page requests", () => {
     expect(retryPage(0, new Error("Request timed out"))).toBe(true);
     expect(retryPage(2, new Error("Request timed out"))).toBe(true);
     expect(retryPage(3, new Error("Request timed out"))).toBe(false);
+  });
+});
+
+describe("client continuous pages", () => {
+  const uniform = (height: number) => () => height;
+
+  it("reports the page under the reading position while scrolling down a column", () => {
+    const height = uniform(1000);
+    const viewport = 800;
+    // The page holding a third of the viewport: 0.34 * 800 = 272 points into the column.
+    expect(pageAtOffset(0, viewport, 5, height)).toBe(0);
+    expect(pageAtOffset(700, viewport, 5, height)).toBe(0);
+    expect(pageAtOffset(740, viewport, 5, height)).toBe(1);
+    expect(pageAtOffset(3000, viewport, 5, height)).toBe(3);
+  });
+
+  it("stops at the last page and handles a document that is not there", () => {
+    const height = uniform(500);
+    expect(pageAtOffset(99_999, 800, 4, height)).toBe(3);
+    expect(pageAtOffset(0, 800, 0, height)).toBe(0);
+  });
+
+  it("counts measured pages at their real height and the rest at the A4 estimate", () => {
+    const heights = new Map<number, number>([[0, 1600], [1, 400]]);
+    const heightOf = (index: number) => heights.get(index) ?? Math.round(600 * ESTIMATED_PAGE_HEIGHT_RATIO);
+    // Page 0 fills the viewport on its own, so the reading position is still page 0.
+    expect(pageAtOffset(0, 800, 3, heightOf)).toBe(0);
+    expect(pageAtOffset(1000, 800, 3, heightOf)).toBe(0);
+    // 1600 + 400 puts page 2 at 2000; a third of the viewport further down is page 2.
+    expect(pageAtOffset(1800, 800, 3, heightOf)).toBe(2);
+  });
+
+  it("measures the offset of a page from the heights above it", () => {
+    const heightOf = (index: number) => [1000, 500, 1200][index] ?? 800;
+    expect(offsetsBefore(0, 3, heightOf)).toBe(0);
+    expect(offsetsBefore(1, 3, heightOf)).toBe(1000);
+    expect(offsetsBefore(2, 3, heightOf)).toBe(1500);
+    expect(offsetsBefore(9, 3, heightOf)).toBe(2700);
+    expect(offsetsBefore(-1, 3, heightOf)).toBe(0);
   });
 });
 

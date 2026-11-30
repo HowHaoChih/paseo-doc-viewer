@@ -5,6 +5,7 @@
 Review the files your agents produce without leaving [Paseo](https://github.com/getpaseo/paseo).
 
 - Read documents in Paseo file tabs, or open changed documents straight from an agent's conversation.
+- Read PDFs as one continuously scrolling column, or one page at a time.
 - Read PDFs and Office documents, and inspect Excel, CSV, JSON Lines and Parquet data.
 - Collect notes on PDF pages and PowerPoint slides, then send a review to the agent you choose.
 

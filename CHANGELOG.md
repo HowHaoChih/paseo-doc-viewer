@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- One toolbar row on a phone. The reader's page field, layout, settings and More share a single row; More opens the screen's tools (Previous and Next document, Find, the review status, Pages, Add note, Mark reviewed, Download original) together with the zoom and page-text buttons. A phone therefore spends one row on the reader instead of three, and the narrowest explorer keeps the same row. A wider window is unchanged.
+- In-viewer settings: the reader's toolbar has a settings button that opens the viewer's settings over the document. PDF layout (column or one page), whether reading positions are remembered, turn cards, file icon colors and where documents open are there, saved to the same host settings as Settings, Document viewer. A layout change applies to the document being read at once.
+- PDFs open as one continuously scrolling column by default, the way a paper is read. Every page keeps its place in the column, and only the pages around the one in view ask the daemon for their image, so a long document opens on page 1 without fetching or laying out the rest. Pages loading above the page being read do not move it: the scroll follows them, so reading stays where it was. The toolbar's column button switches back to one page at a time, which keeps pinch zoom and fills the panel with a single page; the choice is remembered with the reading position, and the default for a file never read here comes from the PDF layout setting. The page field, Previous and Next, the page map and search jump to their page, and a search match scrolls into view inside its page. A zoomed column pans sideways.
+
 ## 0.8.0 (2026-11-10)
 
 - Keep unfinished review notes available when a rewrite removes their original page or slide, including after closing and reopening the reader.

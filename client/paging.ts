@@ -13,6 +13,32 @@ export function pageRequests(index: number, count: number): { current: number | 
   return { current, prefetch: current + 1 < count ? current + 1 : null };
 }
 
+// A page not rendered yet stands as tall as A4, the shape of most PDF pages, so a scroll position
+// or a jump lands near its page before the pages above it have been measured.
+export const ESTIMATED_PAGE_HEIGHT_RATIO = 1.414;
+
+// The page holding a third of the way down the viewport, which is what a reader moving down the
+// document is looking at; pages measured so far count at their real height.
+export function pageAtOffset(offset: number, viewport: number, count: number, heightOf: (index: number) => number): number {
+  if (count <= 0) return 0;
+  const anchor = Math.max(0, offset) + Math.max(1, viewport) * 0.34;
+  let top = 0;
+  for (let index = 0; index < count; index++) {
+    const height = Math.max(1, heightOf(index));
+    if (anchor < top + height) return index;
+    top += height;
+  }
+  return count - 1;
+}
+
+// The scroll offset of a page in a continuously scrolling document, from the heights measured so far.
+export function offsetsBefore(index: number, count: number, heightOf: (index: number) => number): number {
+  const last = Math.min(Math.max(0, index), count);
+  let top = 0;
+  for (let position = 0; position < last; position++) top += Math.max(1, heightOf(position));
+  return top;
+}
+
 const MAX_PAGE_RETRIES = 3;
 
 export function isTransient(error: unknown): boolean {
