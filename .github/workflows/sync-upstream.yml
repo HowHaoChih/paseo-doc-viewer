@@ -1,0 +1,47 @@
+name: Sync upstream
+
+# The fork's main mirrors nkwib/paseo-doc-viewer, so an upstream release shows up here on its own.
+# The local branch carries the changes this fork adds on top of upstream, and is rebased onto the new
+# upstream when that can be done without a conflict. When upstream touches the same lines, the job
+# fails here and the branch is left alone for a person to resolve.
+
+on:
+  schedule:
+    # 04:17 UTC, off the hour so the job does not queue with every other scheduled job.
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to rebase onto upstream/main
+        required: false
+        default: local/mobile-waterfall
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/nkwib/paseo-doc-viewer.git
+          git fetch upstream --tags
+
+      - name: Mirror upstream into main
+        run: |
+          git merge --no-edit upstream/main
+          git push origin main
+
+      - name: Rebase the local branch onto upstream
+        env:
+          BRANCH: ${{ github.event.inputs.branch || 'local/mobile-waterfall' }}
+        run: |
+          git checkout "$BRANCH"
+          git rebase upstream/main
+          git push --force-with-lease origin "$BRANCH"
